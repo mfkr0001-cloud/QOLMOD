@@ -11,6 +11,7 @@
 #include "VersionInfoNode.hpp"
 #include "PopupBase.hpp"
 #include "CategorySelectMenu.hpp"
+#include "PCViewPanel.hpp"
 #include <Button.hpp>
 #include <AltMouseDelegate.hpp>
 
@@ -32,6 +33,7 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
         CCNode* bottomTabsContainer = nullptr;
         std::map<std::string, CategoryNode*> categories = {};
         std::map<std::string, std::string> categoryTitles = {};
+        std::map<std::string, PCViewPanel*> pcPanels = {};
         std::vector<std::string> pcCategoryOrder = {};
         // static to keep between reopens
         static inline std::string selectedCategory = "Level";
@@ -40,6 +42,13 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
         VersionInfoNode* bottomRight = nullptr;
         bool allow = false;
         bool pcView = false;
+
+        // PC View layout metrics (cocos units)
+        static constexpr float pcTopMargin = 3.0f;
+        static constexpr float pcSideMargin = 3.0f;
+        static constexpr float pcGap = 3.0f;
+        static constexpr float pcBottomReserve = 34.0f;
+        static constexpr float pcColumnWidth = 72.0f;
 
         std::vector<std::string> categoryOrders =
         {
@@ -59,7 +68,7 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
             "Favourites",
         };
 
-        void applyCategoryLayout(CategoryNode* node, const std::string& title = "");
+        void registerCategory(const std::string& id, CategoryNode* node, const std::string& title);
         void buildPCViewLayout();
         virtual void keyDown(cocos2d::enumKeyCodes keym, double timestamp);
         virtual bool altClickBegan(int button, cocos2d::CCPoint point);
