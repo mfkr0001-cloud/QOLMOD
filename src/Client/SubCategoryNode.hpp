@@ -22,7 +22,6 @@ class SubCategoryNode : public CategoryNode
 
         void addSubCategory(std::string name);
         virtual void updateUI();
-        virtual void setPCViewLayout(const std::string& title, float width, float height, bool showHeader = true);
 
         bool init();
         virtual void update(float dt);
