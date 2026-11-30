@@ -26,7 +26,7 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
         CategorySelectMenu* catMenu = nullptr;
         qolmod::Button* backBtn = nullptr;
         qolmod::BackgroundSprite* bg = nullptr;
-        CCNode* categoryMenu;
+        CCNode* categoryMenu = nullptr;
         CCNode* bottomTabsContainer = nullptr;
         std::map<std::string, CategoryNode*> categories = {};
         // static to keep between reopens
@@ -35,6 +35,7 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
         VersionInfoNode* bottomLeft = nullptr;
         VersionInfoNode* bottomRight = nullptr;
         bool allow = false;
+        bool pcView = false;
 
         std::vector<std::string> categoryOrders =
         {
@@ -54,6 +55,7 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
             "Favourites",
         };
 
+        void applyCategoryLayout(CategoryNode* node);
         virtual void keyDown(cocos2d::enumKeyCodes keym, double timestamp);
         virtual bool altClickBegan(int button, cocos2d::CCPoint point);
 
