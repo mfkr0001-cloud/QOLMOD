@@ -17,5 +17,3 @@ class ButtonOpacity : public FloatSliderModule
             setRange(0.0f, 1.0f);
         }
 };
-
-SUBMIT_HACK(ButtonOpacity);
