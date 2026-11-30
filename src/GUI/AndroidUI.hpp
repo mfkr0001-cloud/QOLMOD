@@ -49,12 +49,23 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
         bool allow = false;
         bool pcView = false;
 
+        // PC View: размер окна и масштаб интерфейса, для которых построена раскладка.
+        // При их изменении меню пересоздаётся (раскладка пересчитывается).
+        CCSize pcBuiltWinSize = CCSizeZero;
+        float pcBuiltUIScale = 0.0f;
+        bool pcLayoutBuilt = false;
+        bool pcRelayoutQueued = false;
+
         // PC View layout metrics.
         static constexpr float pcTopMargin = 3.0f;
         static constexpr float pcSideMargin = 3.0f;
         static constexpr float pcGap = 3.0f;
         static constexpr float pcBottomReserve = 34.0f;
-        static constexpr float pcColumnWidth = 190.0f;
+        // Минимальная ширина колонки обычной категории: строка модуля 165 * (18 / 28) + отступы.
+        static constexpr float pcMinColumnWidth = 108.0f;
+        static constexpr int pcMaxColumns = 12;
+        // Насколько можно уменьшить панель с собственным интерфейсом (родной размер 340 x 260).
+        static constexpr float pcNativeMinScale = 0.85f;
 
         std::vector<std::string> categoryOrders =
         {
