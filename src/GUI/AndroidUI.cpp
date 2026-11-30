@@ -3,6 +3,7 @@
 #include "../Client/ExtensionManager.hpp"
 #include "Modules/FavouritesTab.hpp"
 #include "Modules/SearchBox.hpp"
+#include "Modules/PCView.hpp"
 #include "../Client/SubCategoryNode.hpp"
 #include "Modules/DisableOpenInLevel.hpp"
 #include "Modules/BlurBackground.hpp"
@@ -32,7 +33,6 @@ bool AndroidUI::setup()
     bottomRight->setColor(ccc3(100, 100, 100));
     bottomRight->setScale(0.5f);
     this->addChildAtPosition(bottomRight, Anchor::BottomRight, ccp(-5, 2.5f));
-    
 
     bg = BackgroundSprite::create();
     bg->setContentSize(m_size);
@@ -43,32 +43,41 @@ bool AndroidUI::setup()
     m_buttonMenu->setVisible(false);
 
     auto backMenu = CCMenu::create();
-    
+
     backBtn = qolmod::Button::create(CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png"), this, menu_selector(AndroidUI::onClose));
     backMenu->addChild(backBtn);
 
     catMenu = CategorySelectMenu::create();
     catMenu->setAnchorPoint(ccp(0, 0.5f));
-    catMenu->setContentSize(ccp(105, 255));
+    catMenu->setContentSize(ccp(pcView ? 155.0f : 105.0f, pcView ? m_size.height - 50.0f : 255.0f));
 
     populateModules();
     populateTabs();
 
-    m_mainLayer->addChildAtPosition(catMenu, Anchor::Left, ccp(10 + 2.5f, 0));
+    m_mainLayer->addChildAtPosition(catMenu, Anchor::Left, ccp(12.5f, 0));
     m_mainLayer->addChild(bg, -1);
     m_mainLayer->setZOrder(80085);
     this->addChildAtPosition(backMenu, Anchor::TopLeft, ccp(24, -23));
 
-    // auto e = QOLModUIOpenEvent(this);
-    // e.post();
-
     return true;
+}
+
+void AndroidUI::applyCategoryLayout(CategoryNode* node)
+{
+    if (!node || !pcView || !categoryMenu)
+        return;
+
+    // Keep the mobile dimensions untouched. In PC View, use the space gained
+    // from the wider popup for a wider module grid and a taller scroll area.
+    const float width = std::max(340.0f, categoryMenu->getContentWidth() - 175.0f);
+    const float height = std::max(220.0f, categoryMenu->getContentHeight() - 30.0f);
+    node->setContentSize(ccp(width, height));
 }
 
 void AndroidUI::populateModules()
 {
     categoryMenu = CCNode::create();
-    categoryMenu->setContentSize(ccp(475, 280));
+    categoryMenu->setContentSize(pcView ? ccp(m_size.width - 20.0f, m_size.height - 20.0f) : ccp(475.0f, 280.0f));
     categoryMenu->setID("category-menu");
 
     for (auto module : Module::moduleMap)
@@ -84,6 +93,7 @@ void AndroidUI::populateModules()
             {
                 auto cat = CategoryNode::getNode(cat2);
                 cat->setID(cat2);
+                applyCategoryLayout(cat);
                 categories.emplace(cat2, cat);
 
                 categoryMenu->addChildAtPosition(cat, Anchor::Right, ccp(-10, 0));
@@ -101,6 +111,7 @@ void AndroidUI::populateModules()
         {
             auto cat = CategoryNode::getNode(module->getCategory());
             cat->setID(module->getCategory());
+            applyCategoryLayout(cat);
             categories.emplace(module->getCategory(), cat);
 
             categoryMenu->addChildAtPosition(cat, Anchor::Right, ccp(-10, 0));
@@ -115,7 +126,7 @@ void AndroidUI::populateModules()
 void AndroidUI::populateTabs()
 {
     auto bg = EasyBG::create();
-    bg->setContentSize(ccp(110, m_size.height - 10 * 2));
+    bg->setContentSize(ccp(pcView ? 165.0f : 110.0f, m_size.height - 20.0f));
     bg->setAnchorPoint(ccp(0, 0.5f));
     m_mainLayer->addChildAtPosition(bg, Anchor::Left, ccp(10, 0));
 
@@ -125,15 +136,15 @@ void AndroidUI::populateTabs()
     {
         if (category == "spacer")
         {
-            bottom = true; // so me core
+            bottom = true;
             continue;
         }
 
         if (!categories.contains(category))
         {
-            // meowwww
             auto cat = CategoryNode::getNode(category);
             cat->setID(category);
+            applyCategoryLayout(cat);
 
             categories.emplace(category, cat);
             categoryMenu->addChildAtPosition(cat, Anchor::Right, ccp(-10, 0));
@@ -148,6 +159,7 @@ void AndroidUI::populateTabs()
         {
             auto cat2 = ExtensionCategory::create(&cat);
             cat2->setID(cat.categoryID);
+            applyCategoryLayout(cat2);
 
             categories.emplace(cat.categoryID, cat2);
             categoryMenu->addChildAtPosition(cat2, Anchor::Right, ccp(-10, 0));
@@ -179,15 +191,32 @@ void AndroidUI::updateTabs()
         category.second->setVisible(category.first == selectedCategory);
     }
 
-    catMenu->getButton("Search")->setVisible(SearchBox::get()->getRealEnabled());
-    catMenu->getButton("Favourites")->setVisible(FavouritesTab::get()->getRealEnabled());
+    if (auto search = catMenu->getButton("Search"))
+        search->setVisible(SearchBox::get()->getRealEnabled());
+
+    if (auto favourites = catMenu->getButton("Favourites"))
+        favourites->setVisible(FavouritesTab::get()->getRealEnabled());
 }
 
 AndroidUI* AndroidUI::create()
 {
     auto pRet = new AndroidUI();
+    const bool usePCView = PCView::get()->getRealEnabled();
+    pRet->pcView = usePCView;
 
-    if (pRet && pRet->initAnchored(475.f, 280.f))
+    float width = 475.0f;
+    float height = 280.0f;
+
+    if (usePCView)
+    {
+        const auto winSize = CCDirector::get()->getWinSize();
+        width = std::min(900.0f, winSize.width * 0.94f);
+        height = std::min(560.0f, winSize.height * 0.88f);
+        width = std::max(400.0f, width);
+        height = std::max(260.0f, height);
+    }
+
+    if (pRet && pRet->initAnchored(width, height))
     {
         PlatformToolbox::showCursor();
 
@@ -208,7 +237,8 @@ AndroidUI* AndroidUI::addToScene()
     }
 
     auto pRet = create();
-    pRet->show();
+    if (pRet)
+        pRet->show();
 
     return pRet;
 }
@@ -240,7 +270,6 @@ void AndroidUI::keyDown(cocos2d::enumKeyCodes key, double timestamp)
     PopupBase::keyDown(key, timestamp);
 
     auto old = selectedCategory;
-
     selectedCategory = old;
 }
 
@@ -256,20 +285,11 @@ void AndroidUI::visit()
 void AndroidUI::switchTabTemp(std::string tab)
 {
     if (!allow)
-    {
-        // allow = true;
         return;
-    }
 
     auto old = selectedCategory;
-
     selectedCategory = tab;
     updateTabs();
-
-    // TODO: update
-    // if (tab == "Search")
-        // categories["Search"]->getChildByType<qolmod::InputNode*>(0)->selectInput(true);
-
     selectedCategory = old;
 }
 
@@ -277,7 +297,7 @@ bool AndroidUI::altClickBegan(int button, cocos2d::CCPoint point)
 {
     switch (button)
     {
-        case 4: // forward
+        case 4:
             if (!categoryHistory.empty())
             {
                 selectedCategory = categoryHistory[0];
@@ -285,11 +305,7 @@ bool AndroidUI::altClickBegan(int button, cocos2d::CCPoint point)
             }
             return true;
 
-        case 3: // back
-            if (!categoryHistory.empty())
-            {
-                
-            }
+        case 3:
             return true;
 
         default:
