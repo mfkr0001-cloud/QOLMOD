@@ -16,9 +16,7 @@ using namespace qolmod;
 void Module::setUserEnabled(bool enabled)
 {
     this->userEnabled = enabled;
-
     SafeMode::get()->onModuleToggled(this);
-
     save();
 }
 
@@ -53,9 +51,7 @@ bool Module::getRealEnabled()
 
     bool rangeEnable;
     if (RangeActivationController::get()->isInRange(this, rangeEnable))
-    {
         return rangeEnable;
-    }
 
     return userEnabled;
 }
@@ -87,22 +83,18 @@ std::string Module::getDisabledMessage()
 
 void Module::genericLoad()
 {
-    
 }
 
 void Module::genericSave()
 {
-    
 }
 
 bool Module::shouldSave()
 {
     if (getID() == "test")
         return false;
-
     if (getID().empty())
         return false;
-
     return true;
 }
 
@@ -110,14 +102,12 @@ void Module::save()
 {
     if (!shouldSave())
         return;
-
     Mod::get()->setSavedValue<bool>(fmt::format("{}_enabled", getID()), getUserEnabled());
 }
 
 void Module::load()
 {
     setUserEnabled(Mod::get()->getSavedValue<bool>(fmt::format("{}_enabled", getID()), defaultEnabled));
-    // nothing should be favourited by default
     setFavourited(Mod::get()->getSavedValue<bool>(fmt::format("{}_favourited", getID()), false));
     loadKeyConfig();
 }
@@ -129,7 +119,11 @@ ModuleNode* Module::getNode()
 
 std::string Module::getName()
 {
-    return LocalisationManager::get()->getLocalisedString(fmt::format("names/{}", getID()));
+    auto translated = LocalisationManager::get()->getLocalisedString(fmt::format("names/{}", getID()));
+    // Custom additions may not yet exist in the translations submodule.
+    if (translated.starts_with("<ttf>names/") && !name.empty())
+        return name;
+    return translated;
 }
 
 std::string Module::getID()
@@ -144,7 +138,10 @@ std::string Module::getCategory()
 
 std::string Module::getDescription()
 {
-    return LocalisationManager::get()->getLocalisedString(fmt::format("descriptions/{}", getID()));
+    auto translated = LocalisationManager::get()->getLocalisedString(fmt::format("descriptions/{}", getID()));
+    if (translated.starts_with("<ttf>descriptions/") && !description.empty())
+        return description;
+    return translated;
 }
 
 void Module::setDescription(std::string str)
@@ -170,7 +167,6 @@ bool Module::isDisabled()
 void Module::setFavourited(bool favourited)
 {
     this->favourited = favourited;
-
     Mod::get()->setSavedValue<bool>(fmt::format("{}_favourited", getID()), favourited);
 }
 
@@ -231,14 +227,12 @@ std::function<bool()> Module::getSafeModeCustom()
 
 void Module::onToggle()
 {
-
 }
 
 void Module::addOption(Module* option)
 {
     if (std::find(options.begin(), options.end(), option) != options.end())
         return;
-
     options.push_back(option);
     option->setParent(this);
 }
@@ -275,7 +269,6 @@ Module* Module::getByID(std::string id)
         if (mod->getID() == id)
             return mod;
     }
-
     return nullptr;
 }
 
@@ -283,7 +276,6 @@ void Module::saveKeyConfig()
 {
     if (!shouldSave())
         return;
-
     Mod::get()->setSavedValue(fmt::format("{}_keyconfig", getID()), keyConfig.save());
 }
 
@@ -292,7 +284,6 @@ void Module::loadKeyConfig()
     auto value = Mod::get()->getSavedValue<matjson::Value>(fmt::format("{}_keyconfig", getID()));
     KeyConfigStruct keyconf;
     keyconf.load(value);
-
     setKeybind(keyconf);
 }
 
@@ -304,14 +295,12 @@ KeyConfigStruct Module::getKeybind()
 void Module::setKeybind(KeyConfigStruct key)
 {
     this->keyConfig = key;
-
     saveKeyConfig();
 }
 
 void Module::removeKeybind()
 {
     this->keyConfig = {};
-
     saveKeyConfig();
 }
 
@@ -323,22 +312,18 @@ void Module::onKeybindActivated(KeyState state)
     {
         case KeybindType::Toggle:
             en = !getUserEnabled();
-
             if (!(state.isDown || state.isRepeat))
                 return;
-            
             break;
 
         case KeybindType::Hold:
             en = state.isDown;
-
             if (state.isRepeat)
                 return;
             break;
 
         case KeybindType::HoldInverted:
             en = !state.isDown;
-
             if (state.isRepeat)
                 return;
             break;
@@ -348,23 +333,19 @@ void Module::onKeybindActivated(KeyState state)
         return;
 
     this->setUserEnabled(en);
-
     onToggle();
     ModuleNode::updateAllNodes(nullptr);
-
     NotificationManager::get()->notifyToast(getNotificationString());
 }
 
 std::vector<Module*> Module::getAllFavourited()
 {
     std::vector<Module*> favourites = {};
-
     for (auto mod : moduleMap)
     {
         if (mod->isFavourited())
             favourites.push_back(mod);
     }
-
     return favourites;
 }
 
@@ -381,7 +362,6 @@ bool Module::shouldShortcutShowActivated()
 std::string Module::getNotificationString()
 {
     auto str = getUserEnabled() ? "ui/notification-mod-enabled" : "ui/notification-mod-disabled";
-
     return utils::string::replace(LocalisationManager::get()->getLocalisedString(str), "%s", getName());
 }
 
@@ -390,19 +370,11 @@ std::string Module::getNotificationString()
 float Module::getSearchWeight(std::string query)
 {
     float w = 0;
-
     w += (rapidfuzz::fuzz::token_set_ratio(query, getName()) / 100.0f) * 8;
     w += (rapidfuzz::fuzz::token_set_ratio(query, getDescription()) / 100.0f) * 4;
 
-    /*if (w < 4.5f)
-    {
-        w = 0;
-    }
-    else
-    {*/
-        if (!getParent())
-            w += 2.5f;
-    //}
+    if (!getParent())
+        w += 2.5f;
 
     return w;
 }
