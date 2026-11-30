@@ -8,6 +8,8 @@
 
 using namespace geode::prelude;
 
+// Одна панель категории в PC View: красный заголовок с кнопкой сворачивания
+// и тёмное тело, внутри которого лежит CategoryNode.
 class PCViewPanel : public CCMenu
 {
     protected:
@@ -17,6 +19,7 @@ class PCViewPanel : public CCMenu
         CategoryNode* body = nullptr;
 
         CCLayerColor* headerBG = nullptr;
+        CCLayerColor* bodyBG = nullptr;
         AdvLabelBMFont* titleLabel = nullptr;
         CCLabelBMFont* collapseLabel = nullptr;
 
@@ -43,6 +46,10 @@ class PCViewPanel : public CCMenu
             std::function<void()> callback
         );
 
+        // width — ширина панели, bodyHeight — высота тела без заголовка.
+        // Тело обычной категории растягивается на всю ширину панели,
+        // тело категории с собственным интерфейсом остаётся в родном размере
+        // и центрируется.
         void setPanelSize(
             float width,
             float bodyHeight
