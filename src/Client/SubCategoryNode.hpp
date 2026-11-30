@@ -13,15 +13,16 @@ class SubCategoryNode : public CategoryNode
         std::unordered_map<qolmod::Button*, bool> categoryBtnsSelCheck = {};
         std::unordered_map<std::string, CategoryNode*> categoryNodes = {};
         static inline std::unordered_map<std::string, std::string> selectedSub = {};
-    
+
     public:
         CREATE_FUNC(SubCategoryNode);
-        
+
         void onSelectSub(CCObject* sender);
         void addModule(Module* mod, std::string subCategory);
 
         void addSubCategory(std::string name);
         virtual void updateUI();
+        virtual void setPCViewLayout(const std::string& title, float width, float height, bool showHeader = true);
 
         bool init();
         virtual void update(float dt);
