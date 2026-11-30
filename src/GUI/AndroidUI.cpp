@@ -1,3 +1,4 @@
+
 #include "AndroidUI.hpp"
 #include "AndroidBall.hpp"
 #include "../Client/ExtensionManager.hpp"
@@ -43,12 +44,19 @@ bool AndroidUI::setup()
 
     auto backMenu = CCMenu::create();
 
-    backBtn = qolmod::Button::create(CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png"), this, menu_selector(AndroidUI::onClose));
+    backBtn = qolmod::Button::create(
+        CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png"),
+        this,
+        menu_selector(AndroidUI::onClose)
+    );
     backMenu->addChild(backBtn);
 
     catMenu = CategorySelectMenu::create();
     catMenu->setAnchorPoint(ccp(0, 0.5f));
-    catMenu->setContentSize(ccp(pcView ? 155.0f : 105.0f, pcView ? m_size.height - 50.0f : 255.0f));
+    catMenu->setContentSize(ccp(
+        pcView ? 155.0f : 105.0f,
+        pcView ? m_size.height - 50.0f : 255.0f
+    ));
 
     populateModules();
     populateTabs();
@@ -57,16 +65,24 @@ bool AndroidUI::setup()
     {
         buildPCViewLayout();
         catMenu->setVisible(false);
+
         m_mainLayer->addChild(pcCategoryScroll);
-        pcCategoryScroll->setPosition(ccp(m_mainLayer->getContentWidth() / 2.0f, m_mainLayer->getContentHeight() / 2.0f));
-        // Keep the menu alive because its category buttons are still used for feature visibility checks.
+        pcCategoryScroll->setPosition(ccp(
+            m_mainLayer->getContentWidth() / 2.0f,
+            m_mainLayer->getContentHeight() / 2.0f
+        ));
+
         m_mainLayer->addChild(catMenu);
-        // PC View has no window, the columns sit directly on top of the game.
         bg->setVisible(false);
     }
     else
     {
-        m_mainLayer->addChildAtPosition(catMenu, Anchor::Left, ccp(12.5f, 0));
+        m_mainLayer->addChildAtPosition(
+            catMenu,
+            Anchor::Left,
+            ccp(12.5f, 0)
+        );
+
         m_mainLayer->addChild(categoryMenu);
     }
 
@@ -76,23 +92,37 @@ bool AndroidUI::setup()
     if (pcView)
     {
         backMenu->setScale(0.7f);
-        this->addChildAtPosition(backMenu, Anchor::BottomLeft, ccp(20, 20));
+        this->addChildAtPosition(
+            backMenu,
+            Anchor::BottomLeft,
+            ccp(20, 20)
+        );
     }
     else
-        this->addChildAtPosition(backMenu, Anchor::TopLeft, ccp(24, -23));
+    {
+        this->addChildAtPosition(
+            backMenu,
+            Anchor::TopLeft,
+            ccp(24, -23)
+        );
+    }
 
     return true;
 }
 
-void AndroidUI::registerCategory(const std::string& id, CategoryNode* node, const std::string& title)
+void AndroidUI::registerCategory(
+    const std::string& id,
+    CategoryNode* node,
+    const std::string& title
+)
 {
     categoryTitles[id] = title;
     categories.emplace(id, node);
 
     if (pcView)
     {
-        // PC View: every category lives in its own panel (red header + body)
         auto panel = PCViewPanel::create(id, title, node);
+
         panel->setLayoutCallback([this]
         {
             buildPCViewLayout();
@@ -102,17 +132,29 @@ void AndroidUI::registerCategory(const std::string& id, CategoryNode* node, cons
         categoryMenu->addChild(panel);
     }
     else
-        categoryMenu->addChildAtPosition(node, Anchor::Right, ccp(-10, 0));
+    {
+        categoryMenu->addChildAtPosition(
+            node,
+            Anchor::Right,
+            ccp(-10, 0)
+        );
+    }
 }
 
 void AndroidUI::populateModules()
 {
     if (pcView)
     {
-        // the horizontal scroller covers the whole screen, so nothing needs clipping at its edges
-        pcCategoryScroll = qolmod::ScrollLayer::create(m_size, true, false);
-        pcCategoryScroll->setID("pc-category-horizontal-scroll");
+        // Вертикальная прокрутка вместо горизонтальной.
+        pcCategoryScroll = qolmod::ScrollLayer::create(
+            m_size,
+            true,
+            true
+        );
+
+        pcCategoryScroll->setID("pc-category-vertical-scroll");
         pcCategoryScroll->setAnchorPoint(ccp(0.5f, 0.5f));
+
         categoryMenu = pcCategoryScroll->m_contentLayer;
         categoryMenu->setContentSize(m_size);
     }
@@ -131,19 +173,35 @@ void AndroidUI::populateModules()
 
         if (utils::string::split(module->getCategory(), "/").size() > 1)
         {
-            auto cat2 = utils::string::split(module->getCategory(), "/")[0];
+            auto cat2 = utils::string::split(
+                module->getCategory(),
+                "/"
+            )[0];
 
             if (!categories.contains(cat2))
             {
                 auto cat = CategoryNode::getNode(cat2);
                 cat->setID(cat2);
-                auto title = LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(cat2)));
+
+                auto title = LocalisationManager::get()->getLocalisedString(
+                    fmt::format(
+                        "categories/{}",
+                        utils::string::toLower(cat2)
+                    )
+                );
+
                 registerCategory(cat2, cat, title);
             }
 
             if (auto sub = typeinfo_cast<SubCategoryNode*>(categories[cat2]))
             {
-                sub->addModule(module, utils::string::split(module->getCategory(), "/")[1]);
+                sub->addModule(
+                    module,
+                    utils::string::split(
+                        module->getCategory(),
+                        "/"
+                    )[1]
+                );
             }
 
             continue;
@@ -153,8 +211,16 @@ void AndroidUI::populateModules()
         {
             auto categoryID = module->getCategory();
             auto cat = CategoryNode::getNode(categoryID);
+
             cat->setID(categoryID);
-            auto title = LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(categoryID)));
+
+            auto title = LocalisationManager::get()->getLocalisedString(
+                fmt::format(
+                    "categories/{}",
+                    utils::string::toLower(categoryID)
+                )
+            );
+
             registerCategory(categoryID, cat, title);
         }
 
@@ -169,7 +235,12 @@ void AndroidUI::populateTabs()
         auto tabBG = EasyBG::create();
         tabBG->setContentSize(ccp(110.0f, m_size.height - 20.0f));
         tabBG->setAnchorPoint(ccp(0, 0.5f));
-        m_mainLayer->addChildAtPosition(tabBG, Anchor::Left, ccp(10, 0));
+
+        m_mainLayer->addChildAtPosition(
+            tabBG,
+            Anchor::Left,
+            ccp(10, 0)
+        );
     }
 
     bool bottom = false;
@@ -182,20 +253,36 @@ void AndroidUI::populateTabs()
             continue;
         }
 
-        auto title = LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(category)));
+        auto title = LocalisationManager::get()->getLocalisedString(
+            fmt::format(
+                "categories/{}",
+                utils::string::toLower(category)
+            )
+        );
+
         categoryTitles[category] = title;
 
         if (!categories.contains(category))
         {
             auto cat = CategoryNode::getNode(category);
             cat->setID(category);
+
             registerCategory(category, cat, title);
         }
 
         if (pcView)
             pcCategoryOrder.push_back(category);
 
-        catMenu->addCategory(title, fmt::format("{}{}.png", ""_spr, utils::string::toLower(category)), category, bottom ? CategoryType::Bottom : CategoryType::Standard);
+        catMenu->addCategory(
+            title,
+            fmt::format(
+                "{}{}.png",
+                ""_spr,
+                utils::string::toLower(category)
+            ),
+            category,
+            bottom ? CategoryType::Bottom : CategoryType::Standard
+        );
     }
 
     for (qolmod::ext::CategoryData& cat : ExtensionManager::get()->getCategories())
@@ -206,7 +293,12 @@ void AndroidUI::populateTabs()
         {
             auto cat2 = ExtensionCategory::create(&cat);
             cat2->setID(cat.categoryID);
-            registerCategory(cat.categoryID, cat2, cat.displayName);
+
+            registerCategory(
+                cat.categoryID,
+                cat2,
+                cat.displayName
+            );
         }
 
         if (pcView)
@@ -221,6 +313,7 @@ void AndroidUI::populateTabs()
     }
 
     catMenu->setSelectedCategory(selectedCategory);
+
     catMenu->setCallback([this](std::string tab)
     {
         categoryHistory.push_back(tab);
@@ -236,23 +329,94 @@ void AndroidUI::buildPCViewLayout()
     if (!pcView || !pcCategoryScroll || !categoryMenu)
         return;
 
-    // Add any module-defined categories that are not in the built-in order at the end.
+    // Добавляем категории, которых нет в основном списке.
     for (const auto& entry : pcPanels)
     {
-        if (std::find(pcCategoryOrder.begin(), pcCategoryOrder.end(), entry.first) == pcCategoryOrder.end())
+        if (std::find(
+            pcCategoryOrder.begin(),
+            pcCategoryOrder.end(),
+            entry.first
+        ) == pcCategoryOrder.end())
+        {
             pcCategoryOrder.push_back(entry.first);
+        }
     }
 
     const float viewWidth = m_size.width;
     const float viewHeight = m_size.height;
-    const float availableHeight = std::max(60.0f, viewHeight - pcTopMargin - pcBottomReserve);
 
-    float cursorX = pcSideMargin;
-    float columnWidth = 0.0f;
-    float columnUsed = 0.0f;
-    float right = pcSideMargin;
-    bool columnOpen = false;
-    bool columnNative = false;
+    const float availableHeight = std::max(
+        60.0f,
+        viewHeight - pcTopMargin - pcBottomReserve
+    );
+
+    const float availableWidth = std::max(
+        1.0f,
+        viewWidth - pcSideMargin * 2.0f
+    );
+
+    // Проверяем наличие категорий с собственным интерфейсом.
+    bool hasNativeCategory = false;
+
+    for (const auto& id : pcCategoryOrder)
+    {
+        auto it = pcPanels.find(id);
+
+        if (it == pcPanels.end())
+            continue;
+
+        bool visible = true;
+
+        if (id == "Search")
+            visible = SearchBox::get()->getRealEnabled();
+        else if (id == "Favourites")
+            visible = FavouritesTab::get()->getRealEnabled();
+
+        if (
+            visible &&
+            !it->second->getBody()->supportsCompactPCView()
+        )
+        {
+            hasNativeCategory = true;
+            break;
+        }
+    }
+
+    // Собственные категории требуют ширины 340.
+    // Обычные категории используют более узкие колонки.
+    const float minimumColumnWidth = hasNativeCategory
+        ? 340.0f
+        : pcColumnWidth;
+
+    const float columnGap = pcGap;
+    const int maxColumns = 6;
+
+    const int columnCount = std::clamp(
+        static_cast<int>(
+            (availableWidth + columnGap) /
+            (minimumColumnWidth + columnGap)
+        ),
+        1,
+        maxColumns
+    );
+
+    const float columnWidth = std::max(
+        minimumColumnWidth,
+        (
+            availableWidth -
+            (columnCount - 1) * columnGap
+        ) / columnCount
+    );
+
+    struct PanelPlacement
+    {
+        PCViewPanel* panel;
+        int column;
+        float columnOffset;
+    };
+
+    std::vector<PanelPlacement> placements;
+    std::vector<float> columnHeights(columnCount, 0.0f);
 
     for (const auto& id : pcCategoryOrder)
     {
@@ -276,47 +440,73 @@ void AndroidUI::buildPCViewLayout()
         if (!visible)
             continue;
 
-        // Plain module lists become narrow compact columns, categories with a custom
-        // layout (Speedhack, Labels, Config, ...) keep their native size.
-        const bool native = !body->supportsCompactPCView();
-        const float width = native ? body->getNativeSize().width : pcColumnWidth;
-        const float bodyHeight = native ? body->getNativeSize().height : body->getPCBodyHeight(availableHeight - PCViewPanel::headerHeight);
+        const bool compact = body->supportsCompactPCView();
 
-        panel->setPanelSize(width, bodyHeight);
+        const float bodyHeight = compact
+            ? body->getPCBodyHeight(
+                availableHeight - PCViewPanel::headerHeight
+            )
+            : body->getNativeSize().height;
 
+        panel->setPanelSize(columnWidth, bodyHeight);
+
+        // Распределяем категории по колонкам.
+        const int column =
+            static_cast<int>(placements.size()) % columnCount;
+
+        const float offset = columnHeights[column];
         const float panelHeight = panel->getPanelHeight();
 
-        // small compact panels are stacked under each other, like in the reference
-        const bool fits = columnOpen && !native && !columnNative && (columnUsed + panelHeight <= availableHeight);
+        placements.push_back({
+            panel,
+            column,
+            offset
+        });
 
-        if (!fits)
-        {
-            if (columnOpen)
-                cursorX += columnWidth + pcGap;
-
-            columnOpen = true;
-            columnNative = native;
-            columnWidth = width;
-            columnUsed = 0.0f;
-        }
-
-        panel->setPosition(ccp(cursorX, viewHeight - pcTopMargin - columnUsed));
-
-        columnUsed += panelHeight + pcGap;
-        right = cursorX + columnWidth + pcSideMargin;
+        columnHeights[column] += panelHeight + pcGap;
     }
 
-    const float totalWidth = std::max(viewWidth, right);
+    // Определяем общую высоту содержимого.
+    float contentHeight = viewHeight;
 
-    pcCategoryScroll->setContentSize(ccp(viewWidth, viewHeight));
-    pcCategoryScroll->setTouchEnabled(true);
-    pcCategoryScroll->setMouseEnabled(true);
+    for (float used : columnHeights)
+    {
+        contentHeight = std::max(
+            contentHeight,
+            used + pcTopMargin + pcBottomReserve
+        );
+    }
 
-    categoryMenu->setContentSize(ccp(totalWidth, viewHeight));
+    // Расставляем панели.
+    for (const auto& placement : placements)
+    {
+        const float x =
+            pcSideMargin +
+            placement.column * (columnWidth + columnGap);
 
-    // keep the current horizontal scroll position when the columns are rebuilt
-    const float minX = std::min(0.0f, viewWidth - totalWidth);
-    categoryMenu->setPosition(ccp(std::clamp(categoryMenu->getPositionX(), minX, 0.0f), 0.0f));
+        const float y =
+            contentHeight -
+            pcTopMargin -
+            placement.columnOffset;
+
+        placement.panel->setPosition(ccp(x, y));
+    }
+
+    // Только вертикальная прокрутка.
+    pcCategoryScroll->setContentSize(
+        ccp(viewWidth, viewHeight)
+    );
+
+    categoryMenu->setContentSize(
+        ccp(viewWidth, contentHeight)
+    );
+
+    const bool canScroll =
+        contentHeight > viewHeight + 1.0f;
+
+    pcCategoryScroll->setTouchEnabled(canScroll);
+    pcCategoryScroll->setMouseEnabled(canScroll);
+    pcCategoryScroll->moveToTop();
 }
 
 void AndroidUI::updateTabs()
@@ -324,7 +514,11 @@ void AndroidUI::updateTabs()
     if (!pcView)
     {
         for (auto category : categories)
-            category.second->setVisible(category.first == selectedCategory);
+        {
+            category.second->setVisible(
+                category.first == selectedCategory
+            );
+        }
     }
 
     if (auto search = catMenu->getButton("Search"))
@@ -339,7 +533,6 @@ void AndroidUI::updateTabs()
         favourites->setVisible(enabled);
     }
 
-    // Search / Favourites panels may have been shown or hidden, rebuild the columns
     if (pcView)
         buildPCViewLayout();
 }
@@ -347,7 +540,10 @@ void AndroidUI::updateTabs()
 AndroidUI* AndroidUI::create()
 {
     auto pRet = new AndroidUI();
-    const bool usePCView = Mod::get()->getSettingValue<bool>("pc-view");
+
+    const bool usePCView =
+        Mod::get()->getSettingValue<bool>("pc-view");
+
     pRet->pcView = usePCView;
 
     float width = 475.0f;
@@ -355,7 +551,6 @@ AndroidUI* AndroidUI::create()
 
     if (usePCView)
     {
-        // PC View covers the whole screen, the columns are drawn directly on top of the game.
         const auto winSize = CCDirector::get()->getWinSize();
         const float uiScale = pRet->calcPopupScale();
 
@@ -379,11 +574,18 @@ AndroidUI* AndroidUI::addToScene()
 {
     if (DisableOpenInLevel::get()->getRealEnabled())
     {
-        if (PlayLayer::get() && !(PlayLayer::get()->m_isPaused || PlayLayer::get()->m_levelEndAnimationStarted))
+        if (
+            PlayLayer::get() &&
+            !(PlayLayer::get()->m_isPaused ||
+              PlayLayer::get()->m_levelEndAnimationStarted)
+        )
+        {
             return nullptr;
+        }
     }
 
     auto pRet = create();
+
     if (pRet)
         pRet->show();
 
@@ -405,14 +607,24 @@ AndroidUI::~AndroidUI()
 
 void AndroidUI::close()
 {
-    if (PlayLayer::get() && !PlayLayer::get()->m_isPaused && !PlayLayer::get()->m_levelEndAnimationStarted && !GameManager::sharedState()->getGameVariable("0024"))
+    if (
+        PlayLayer::get() &&
+        !PlayLayer::get()->m_isPaused &&
+        !PlayLayer::get()->m_levelEndAnimationStarted &&
+        !GameManager::sharedState()->getGameVariable("0024")
+    )
+    {
         PlatformToolbox::hideCursor();
+    }
 
     this->onClose(nullptr);
     instance = nullptr;
 }
 
-void AndroidUI::keyDown(cocos2d::enumKeyCodes key, double timestamp)
+void AndroidUI::keyDown(
+    cocos2d::enumKeyCodes key,
+    double timestamp
+)
 {
     PopupBase::keyDown(key, timestamp);
 
@@ -436,11 +648,16 @@ void AndroidUI::switchTabTemp(std::string tab)
 
     auto old = selectedCategory;
     selectedCategory = tab;
+
     updateTabs();
+
     selectedCategory = old;
 }
 
-bool AndroidUI::altClickBegan(int button, cocos2d::CCPoint point)
+bool AndroidUI::altClickBegan(
+    int button,
+    cocos2d::CCPoint point
+)
 {
     switch (button)
     {
