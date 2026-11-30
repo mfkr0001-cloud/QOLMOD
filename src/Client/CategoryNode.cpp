@@ -28,7 +28,12 @@ CategoryNode* CategoryNode::getNode(std::string category)
     if (advCategories.contains(category))
         return advCategories[category]();
 
-    return create();
+    auto node = create();
+
+    if (node)
+        node->plainCategory = true;
+
+    return node;
 }
 
 void CategoryNode::addModule(Module* module)
@@ -79,6 +84,7 @@ bool CategoryNode::init()
     this->setAnchorPoint(ccp(1, 0.5f));
     this->setContentSize(ccp(340, 280 - 10 * 2));
     this->ignoreAnchorPointForPosition(false);
+    nativeSize = getContentSize();
 
     bg = EasyBG::create();
     bg->setContentSize(getContentSize());
@@ -101,69 +107,53 @@ bool CategoryNode::init()
     return true;
 }
 
-void CategoryNode::setPCViewLayout(const std::string& title, float width, float height, bool showHeader)
+bool CategoryNode::supportsCompactPCView()
 {
-    pcViewMode = true;
-    pcHeaderHeight = showHeader ? 22.0f : 0.0f;
-    setAnchorPoint(ccp(0.0f, 0.5f));
-
-    if (showHeader)
-    {
-        if (!pcHeader)
-        {
-            pcHeader = CCScale9Sprite::create("square02b_small.png");
-            pcHeader->setAnchorPoint(ccp(0.5f, 0.5f));
-            pcHeader->setColor(ccc3(155, 28, 34));
-            pcHeader->setOpacity(235);
-            this->addChild(pcHeader, 5);
-
-            pcHeaderLabel = AdvLabelBMFont::createWithString(title, "bigFont.fnt");
-            pcHeaderLabel->setAnchorPoint(ccp(0.5f, 0.5f));
-            pcHeaderLabel->setColor(ccc3(255, 255, 255));
-            pcHeader->addChild(pcHeaderLabel);
-        }
-        else if (pcHeaderLabel)
-        {
-            pcHeaderLabel->setString(title.c_str());
-        }
-        pcHeader->setVisible(true);
-    }
-    else if (pcHeader)
-    {
-        pcHeader->setVisible(false);
-    }
-
-    this->setContentSize(ccp(width, height));
-    updatePCViewHeader();
-    layoutIsDirty = true;
+    return plainCategory;
 }
 
-void CategoryNode::updatePCViewHeader()
+cocos2d::CCSize CategoryNode::getNativeSize()
 {
-    if (!pcViewMode || !pcHeader || pcHeaderHeight <= 0.0f)
-        return;
+    return nativeSize;
+}
 
-    pcHeader->setContentSize(ccp(getContentWidth() - 2.0f, pcHeaderHeight - 1.0f));
-    pcHeader->setPosition(ccp(getContentWidth() / 2.0f, getContentHeight() - pcHeaderHeight / 2.0f));
+float CategoryNode::getPCBodyHeight(float maxHeight)
+{
+    if (!supportsCompactPCView())
+        return nativeSize.height;
 
-    if (pcHeaderLabel)
+    const float minHeight = pcRowHeight * 3.0f;
+    const float rows = std::max<float>(static_cast<float>(modules.size()), 3.0f);
+
+    // rows * rowHeight + the 2 * 3 units of scroll padding used in updateUILayout
+    return std::clamp(rows * pcRowHeight + 6.0f, minHeight, std::max(maxHeight, minHeight));
+}
+
+void CategoryNode::setPCViewLayout(float width, float height, bool compact)
+{
+    pcViewMode = compact;
+    this->setAnchorPoint(ccp(0.0f, 1.0f));
+
+    if (bg)
     {
-        pcHeaderLabel->limitLabelWidth(getContentWidth() - 12.0f, 0.48f, 0.30f);
-        pcHeaderLabel->setPosition(pcHeader->getContentSize() / 2.0f);
+        auto slice = bg->getBG();
+
+        if (slice)
+        {
+            slice->setColor(ccc3(32, 32, 36));
+            slice->setOpacity(compact ? 240 : 215);
+        }
     }
+
+    if (compact)
+        this->setContentSize(ccp(width, height));
+
+    layoutIsDirty = true;
 }
 
 void CategoryNode::updateUILayout()
 {
-    const float scrollHeight = std::max(1.0f, getContentHeight() - (pcViewMode ? pcHeaderHeight : 0.0f));
-    scroll->setContentSize(ccp(getContentWidth() + scrollSizeAddition.width, scrollHeight + scrollSizeAddition.height));
-
-    if (pcViewMode)
-    {
-        scroll->setPosition(ccp(getContentWidth() / 2.0f, 0.0f));
-        bg->setPosition(ccp(getContentWidth() / 2.0f, scrollHeight / 2.0f));
-        updatePCViewHeader();
-    }
+    scroll->setContentSize(ccp(getContentWidth() + scrollSizeAddition.width, getContentHeight() + scrollSizeAddition.height));
 
     updateLayout();
 
@@ -192,10 +182,12 @@ void CategoryNode::updateUILayout()
         if (pcViewMode)
         {
             // One compact module row per line, matching the narrow desktop columns.
-            n->setScale(0.84f);
+            const float fit = std::min(pcRowHeight / 28.0f, (usableWidth - 4.0f) / 165.0f);
+
+            n->setScale(std::max(fit, 0.1f));
             n->setAnchorPoint(ccp(0.5f, 0.5f));
             n->setPosition(ccp(
-                getContentWidth() / 2.0f,
+                usableWidth / 2.0f,
                 contentHeight - (static_cast<float>(i) + 0.5f) * nodeHeight - scroll_padding
             ));
         }
@@ -232,7 +224,5 @@ void CategoryNode::visit()
 void CategoryNode::setContentSize(const CCSize& contentSize)
 {
     CCMenu::setContentSize(contentSize);
-    if (pcViewMode)
-        updatePCViewHeader();
     layoutIsDirty = true;
 }
