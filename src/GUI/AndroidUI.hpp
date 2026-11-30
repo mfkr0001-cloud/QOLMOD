@@ -2,6 +2,7 @@
 
 #include <Geode/Geode.hpp>
 #include "BackgroundSprite.hpp"
+#include "../UI/ScrollLayer.hpp"
 #include "../Client/Module.hpp"
 #include "../Client/ModuleNode.hpp"
 #include "../Client/CategoryNode.hpp"
@@ -27,8 +28,11 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
         qolmod::Button* backBtn = nullptr;
         qolmod::BackgroundSprite* bg = nullptr;
         CCNode* categoryMenu = nullptr;
+        qolmod::ScrollLayer* pcCategoryScroll = nullptr;
         CCNode* bottomTabsContainer = nullptr;
         std::map<std::string, CategoryNode*> categories = {};
+        std::map<std::string, std::string> categoryTitles = {};
+        std::vector<std::string> pcCategoryOrder = {};
         // static to keep between reopens
         static inline std::string selectedCategory = "Level";
         std::vector<std::string> categoryHistory = {};
@@ -55,7 +59,8 @@ class AndroidUI : public PopupBase, public qolmod::AltMouseDelegate
             "Favourites",
         };
 
-        void applyCategoryLayout(CategoryNode* node);
+        void applyCategoryLayout(CategoryNode* node, const std::string& title = "");
+        void buildPCViewLayout();
         virtual void keyDown(cocos2d::enumKeyCodes keym, double timestamp);
         virtual bool altClickBegan(int button, cocos2d::CCPoint point);
 
