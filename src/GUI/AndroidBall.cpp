@@ -5,10 +5,12 @@
 #include "Modules/AllowDragging.hpp"
 #include "Modules/SmoothMoveButton.hpp"
 #include "Modules/ButtonScale.hpp"
+#include "Modules/ButtonOpacity.hpp"
 #include "Modules/UseColonThreeButton.hpp"
 #include "../Utils/ColourUtils.hpp"
 #include "../Hacks/Speedhack/Speedhack.hpp"
 #include "../Utils/RealtimeAction.hpp"
+#include <cmath>
 
 AndroidBall* AndroidBall::get()
 {
@@ -28,8 +30,8 @@ bool AndroidBall::init()
 
     background = CCSprite::create("circle.png");
     overlay = CCSprite::create();
-
-    this->setOpacity(normalOpacity * 255);
+    normalOpacity = std::clamp(ButtonOpacity::get()->getValue(), 0.0f, 1.0f);
+    this->setOpacity(static_cast<GLubyte>(normalOpacity * 255.0f));
 
     if (SavePosition::get()->getUserEnabled())
     {
@@ -51,7 +53,7 @@ bool AndroidBall::init()
 }
 
 void AndroidBall::setColonThreeSecret(bool enabled)
-{ 
+{
     if (auto spr = CCSprite::create(enabled ? "qolmodButtonOverlaycolonthree.png"_spr : "qolmodButtonOverlay.png"_spr))
     {
         overlay->setTexture(spr->getTexture());
@@ -65,7 +67,6 @@ void AndroidBall::setColonThreeSecret(bool enabled)
 
     CCRect rect = CCRectZero;
     rect.size = overlay->getTexture()->getContentSize();
-
     overlay->setTextureRect(rect);
 }
 
@@ -76,7 +77,8 @@ bool AndroidBall::getColonThreeSecret()
 
 void AndroidBall::setButtonScale(float scale)
 {
-    scale = std::clamp<float>(scale, 0.6f, 1.0f);
+    // Allow a genuinely large touch button while retaining a sensible minimum.
+    scale = std::clamp<float>(scale, 0.3f, 3.0f);
     this->scale = scale;
 
     background->setScale(scale);
@@ -91,7 +93,6 @@ void AndroidBall::setSmoothMove(bool smooth)
 void AndroidBall::reloadTextures()
 {
     missingImportantAssets = false;
-
     auto spr = CCSprite::create("qolmodButtonBG.png"_spr);
 
     if (!spr)
@@ -113,12 +114,10 @@ void AndroidBall::reloadTextures()
 
 bool AndroidBall::shouldFunction()
 {
-    #ifdef GEODE_IS_DESKTOP
-
+#ifdef GEODE_IS_DESKTOP
     if (HideButton::get()->getUserEnabled())
         return false;
-    
-    #endif
+#endif
 
     if (qolmod::utils::isChromebook())
     {
@@ -158,13 +157,20 @@ void AndroidBall::update(float dt)
     setSmoothMove(SmoothMoveButton::get()->getRealEnabled());
     setButtonScale(ButtonScale::get()->getValue());
 
+    const float configuredOpacity = std::clamp(ButtonOpacity::get()->getValue(), 0.0f, 1.0f);
+    if (std::fabs(configuredOpacity - normalOpacity) > 0.001f)
+    {
+        normalOpacity = configuredOpacity;
+        if (!isDragging && !AndroidUI::get() && !getActionByTag(69))
+            setOpacity(static_cast<GLubyte>(normalOpacity * 255.0f));
+    }
+
     if (getColonThreeSecret() != UseColonThreeButton::get()->getRealEnabled())
         setColonThreeSecret(UseColonThreeButton::get()->getRealEnabled());
 
     if (smoothMove)
     {
         float t = 10 * Speedhack::get()->getRealDeltaTime();
-
         this->setPosition(ccp(
             std::lerp<double>(getPositionX(), position.x, t),
             std::lerp<double>(getPositionY(), position.y, t)
@@ -176,7 +182,6 @@ void AndroidBall::update(float dt)
     }
 
     auto winSize = CCDirector::get()->getWinSize();
-
     this->setPosition(ccp(
         std::clamp<float>(getPositionX(), 0, winSize.width),
         std::clamp<float>(getPositionY(), 0, winSize.height)
@@ -184,9 +189,9 @@ void AndroidBall::update(float dt)
 
     overlay->setColor(ColourUtils::get()->getPastel("ui-button"));
 
-    if (!AndroidUI::get() && !getActionByTag(69) && getOpacity() != (normalOpacity * 255) && !isDragging)
+    if (!AndroidUI::get() && !getActionByTag(69) && getOpacity() != static_cast<GLubyte>(normalOpacity * 255.0f) && !isDragging)
     {
-        auto fadeBack = RealtimeAction::create(CCFadeTo::create(0.25f, normalOpacity * 255));
+        auto fadeBack = RealtimeAction::create(CCFadeTo::create(0.25f, normalOpacity * 255.0f));
         fadeBack->setTag(69);
         this->runAction(fadeBack);
     }
@@ -194,6 +199,7 @@ void AndroidBall::update(float dt)
 
 void AndroidBall::onOpenMenu()
 {
+    // One floating button opens whichever layout is selected in Config > Menu.
     AndroidUI::addToScene();
 }
 
@@ -209,13 +215,15 @@ void AndroidBall::setOpacity(GLubyte opacity)
 {
     CCNodeRGBA::setOpacity(opacity);
 
-    background->setOpacity(opacity);
-    overlay->setOpacity(opacity);
+    if (background)
+        background->setOpacity(opacity);
+    if (overlay)
+        overlay->setOpacity(opacity);
 }
 
 bool AndroidBall::ccTouchBegan(CCTouch* touch)
 {
-    CCRect rect = { getPositionX() - 25.0f * scale, getPositionY() - 25.0f * scale, 50 * scale, 50 * scale };
+    CCRect rect = { getPositionX() - 25.0f * scale, getPositionY() - 25.0f * scale, 50.0f * scale, 50.0f * scale };
 
     if (rect.containsPoint(touch->getLocation()))
     {
@@ -229,7 +237,7 @@ bool AndroidBall::ccTouchBegan(CCTouch* touch)
 
         return true;
     }
-    
+
     return false;
 }
 
@@ -237,11 +245,11 @@ bool AndroidBall::ccTouchMoved(CCTouch* touch)
 {
     if (isDragging)
     {
-        #ifdef GEODE_IS_DESKTOP
-        float dis = 1;
-        #else
+#ifdef GEODE_IS_DESKTOP
+        float dis = 1.0f;
+#else
         float dis = 7.5f;
-        #endif
+#endif
 
         if (!isMoving && touch->getLocation().getDistance(touch->getStartLocation()) > dis && AllowDragging::get()->getRealEnabled())
         {
@@ -251,9 +259,7 @@ bool AndroidBall::ccTouchMoved(CCTouch* touch)
 
         if (isMoving)
         {
-            //position = touch->getLocation() - moveOffset;
             position = touch->getLocation();
-
             return true;
         }
     }
@@ -269,12 +275,12 @@ bool AndroidBall::ccTouchEnded(CCTouch* touch)
     }
     else
     {
-        auto fadeBack = RealtimeAction::create(CCFadeTo::create(0.25f, normalOpacity * 255));
+        auto fadeBack = RealtimeAction::create(CCFadeTo::create(0.25f, normalOpacity * 255.0f));
         fadeBack->setTag(69);
         this->runAction(fadeBack);
     }
 
-    this->runAction(RealtimeAction::create(CCEaseBackOut::create(CCScaleTo::create(0.35f, 1))));
+    this->runAction(RealtimeAction::create(CCEaseBackOut::create(CCScaleTo::create(0.35f, 1.0f))));
     Mod::get()->setSavedValue("posX", position.x);
     Mod::get()->setSavedValue("posY", position.y);
 
