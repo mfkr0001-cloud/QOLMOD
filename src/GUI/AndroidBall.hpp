@@ -19,7 +19,7 @@ class AndroidBall : public CCNodeRGBA
         float normalOpacity = 0.4f;
         bool smoothMove = true;
         bool missingImportantAssets = false;
-        
+
     public:
         CREATE_FUNC(AndroidBall);
         static AndroidBall* get();
