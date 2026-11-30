@@ -36,8 +36,9 @@ class CategoryNode : public CCMenu
         bool pcViewMode = false;
         bool plainCategory = false;
 
-        // Высота одной строки в PC View.
-        float pcRowHeight = 20.0f;
+        // PC View: высота одной строки модуля и внутренний отступ панели.
+        static constexpr float pcRowHeight = 18.0f;
+        static constexpr float pcPadding = 3.0f;
 
         cocos2d::CCSize nativeSize = cocos2d::CCSizeZero;
         cocos2d::CCSize scrollSizeAddition = cocos2d::CCSizeZero;
@@ -66,7 +67,8 @@ class CategoryNode : public CCMenu
         bool supportsCompactPCView();
         cocos2d::CCSize getNativeSize();
 
-        float getPCBodyHeight(float maxHeight);
+        // Полная высота тела панели в PC View (все строки, без внутренней прокрутки).
+        float getPCBodyHeight();
 
         void setPCViewLayout(
             float width,
