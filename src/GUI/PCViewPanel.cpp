@@ -1,3 +1,4 @@
+
 #include "PCViewPanel.hpp"
 
 using namespace qolmod;
@@ -27,6 +28,9 @@ bool PCViewPanel::init(const std::string& id, const std::string& title, Category
     this->ignoreAnchorPointForPosition(false);
     this->setAnchorPoint(ccp(0.0f, 1.0f));
 
+    bodyBG = CCLayerColor::create(ccc4(32, 32, 36, 235));
+    this->addChild(bodyBG, -1);
+
     headerBG = CCLayerColor::create(ccc4(232, 52, 85, 255));
     this->addChild(headerBG, 1);
 
@@ -34,7 +38,7 @@ bool PCViewPanel::init(const std::string& id, const std::string& title, Category
     titleLabel->setAnchorPoint(ccp(0.5f, 0.5f));
     this->addChild(titleLabel, 2);
 
-    // the holder gives the button a fixed square hitbox that fits inside the header
+    // holder даёт кнопке квадратную область нажатия, целиком лежащую внутри заголовка
     auto holder = CCNode::create();
     holder->setContentSize(ccp(headerHeight, headerHeight));
 
@@ -76,6 +80,7 @@ CategoryNode* PCViewPanel::getBody()
 void PCViewPanel::setPanelSize(float width, float bodyHeight)
 {
     const bool collapsed = isCollapsed();
+    const bool compact = body->supportsCompactPCView();
     const float totalHeight = headerHeight + (collapsed ? 0.0f : bodyHeight);
 
     this->setContentSize(ccp(width, totalHeight));
@@ -83,14 +88,31 @@ void PCViewPanel::setPanelSize(float width, float bodyHeight)
     headerBG->setContentSize(ccp(width, headerHeight));
     headerBG->setPosition(ccp(0.0f, totalHeight - headerHeight));
 
+    bodyBG->setContentSize(ccp(width, std::max(totalHeight - headerHeight, 0.0f)));
+    bodyBG->setPosition(ccp(0.0f, 0.0f));
+    bodyBG->setVisible(!collapsed);
+
     titleLabel->limitLabelWidth(width - headerHeight * 2.0f, 0.3f, 0.1f);
     titleLabel->setPosition(ccp(width / 2.0f, totalHeight - headerHeight / 2.0f));
 
     collapseBtn->setPosition(ccp(headerHeight / 2.0f + 1.0f, totalHeight - headerHeight / 2.0f));
     collapseLabel->setString(collapsed ? "+" : "-");
 
-    body->setPCViewLayout(width, bodyHeight, body->supportsCompactPCView());
-    body->setPosition(ccp(0.0f, totalHeight - headerHeight));
+    float bodyX = 0.0f;
+
+    if (compact)
+    {
+        body->setPCViewLayout(width, bodyHeight, true);
+    }
+    else
+    {
+        const float nativeWidth = body->getNativeSize().width;
+
+        body->setPCViewLayout(nativeWidth, bodyHeight, false);
+        bodyX = std::max((width - nativeWidth) / 2.0f, 0.0f);
+    }
+
+    body->setPosition(ccp(bodyX, totalHeight - headerHeight));
     body->setVisible(!collapsed);
 }
 
