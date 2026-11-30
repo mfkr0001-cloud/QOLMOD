@@ -18,5 +18,3 @@ public:
         setDefaultEnabled(false);
     }
 };
-
-SUBMIT_HACK(PCView);
