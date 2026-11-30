@@ -21,12 +21,13 @@ class CategoryNode : public CCMenu
         ScrollLayer* scroll = nullptr;
         BetterScrollbar* scrollbar = nullptr;
         EasyBG* bg = nullptr;
-        CCScale9Sprite* pcHeader = nullptr;
-        AdvLabelBMFont* pcHeaderLabel = nullptr;
         bool alwaysShowScrollbar = false;
+        // true when the compact one-row-per-module PC View list is active
         bool pcViewMode = false;
-        float pcHeaderHeight = 0.0f;
-        float pcRowHeight = 24.0f;
+        // true for plain module-list categories (not built from a custom node class)
+        bool plainCategory = false;
+        float pcRowHeight = 11.0f;
+        cocos2d::CCSize nativeSize = cocos2d::CCSizeZero;
         cocos2d::CCSize scrollSizeAddition = cocos2d::CCSizeZero;
 
         float lastUpdatedHeight = -1;
@@ -37,7 +38,6 @@ class CategoryNode : public CCMenu
 
         bool shouldScrollbarShow();
         virtual void updateUILayout();
-        void updatePCViewHeader();
 
     public:
         static CategoryNode* create();
@@ -45,7 +45,13 @@ class CategoryNode : public CCMenu
         static CategoryNode* getNode(std::string category);
 
         virtual void setContentSize(const CCSize& contentSize);
-        virtual void setPCViewLayout(const std::string& title, float width, float height, bool showHeader = true);
+
+        // PC View helpers. Plain module-list categories become narrow compact columns,
+        // categories with a custom layout keep their native size.
+        bool supportsCompactPCView();
+        cocos2d::CCSize getNativeSize();
+        float getPCBodyHeight(float maxHeight);
+        void setPCViewLayout(float width, float height, bool compact);
 
         virtual void addModule(Module* module);
         void removeModule(Module* module);
