@@ -80,7 +80,7 @@ void AndroidUI::applyCategoryLayout(CategoryNode* node, const std::string& title
     if (!node || !pcView)
         return;
 
-    const std::string displayTitle = title.empty() ? node->getID() : title;
+    const std::string displayTitle = title.empty() ? std::string(node->getID()) : title;
     const float width = 180.0f;
     const float height = std::max(180.0f, m_size.height - 55.0f);
     node->setPCViewLayout(displayTitle, width, height, true);
