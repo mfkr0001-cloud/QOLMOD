@@ -3,7 +3,6 @@
 #include "../Client/ExtensionManager.hpp"
 #include "Modules/FavouritesTab.hpp"
 #include "Modules/SearchBox.hpp"
-#include "Modules/PCView.hpp"
 #include "../Client/SubCategoryNode.hpp"
 #include "Modules/DisableOpenInLevel.hpp"
 #include "Modules/BlurBackground.hpp"
@@ -201,7 +200,7 @@ void AndroidUI::updateTabs()
 AndroidUI* AndroidUI::create()
 {
     auto pRet = new AndroidUI();
-    const bool usePCView = PCView::get()->getRealEnabled();
+    const bool usePCView = Mod::get()->getSettingValue<bool>("pc-view");
     pRet->pcView = usePCView;
 
     float width = 475.0f;
