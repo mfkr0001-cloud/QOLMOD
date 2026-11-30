@@ -18,5 +18,3 @@ public:
         setRange(0.3f, 3.0f);
     }
 };
-
-SUBMIT_HACK(ButtonScale);
