@@ -117,16 +117,14 @@ cocos2d::CCSize CategoryNode::getNativeSize()
     return nativeSize;
 }
 
-float CategoryNode::getPCBodyHeight(float maxHeight)
+float CategoryNode::getPCBodyHeight()
 {
     if (!supportsCompactPCView())
         return nativeSize.height;
 
-    const float minHeight = pcRowHeight * 3.0f;
-    const float rows = std::max<float>(static_cast<float>(modules.size()), 3.0f);
+    const float rows = std::max<float>(static_cast<float>(modules.size()), 1.0f);
 
-    // rows * rowHeight + the 2 * 3 units of scroll padding used in updateUILayout
-    return std::clamp(rows * pcRowHeight + 6.0f, minHeight, std::max(maxHeight, minHeight));
+    return rows * pcRowHeight + pcPadding * 2.0f;
 }
 
 void CategoryNode::setPCViewLayout(float width, float height, bool compact)
@@ -136,12 +134,15 @@ void CategoryNode::setPCViewLayout(float width, float height, bool compact)
 
     if (bg)
     {
-        auto slice = bg->getBG();
-
-        if (slice)
+        if (compact)
+        {
+            // фон рисует сама панель PC View
+            bg->setVisible(false);
+        }
+        else if (auto slice = bg->getBG())
         {
             slice->setColor(ccc3(32, 32, 36));
-            slice->setOpacity(compact ? 240 : 215);
+            slice->setOpacity(240);
         }
     }
 
@@ -157,7 +158,7 @@ void CategoryNode::updateUILayout()
 
     updateLayout();
 
-    constexpr float scroll_padding = 3.0f;
+    constexpr float scroll_padding = pcPadding;
     const float nodeHeight = pcViewMode ? pcRowHeight : 28.0f;
     const float rows = pcViewMode ? static_cast<float>(modules.size()) : std::ceil(modules.size() / 2.0f);
 
@@ -167,8 +168,9 @@ void CategoryNode::updateUILayout()
     );
 
     scroll->m_contentLayer->setContentHeight(contentHeight);
-    bool showScrollbar = shouldScrollbarShow();
-    bool canScroll = contentHeight > scroll->getContentHeight();
+    // В PC View панель всегда показывает все строки, поэтому внутренней прокрутки нет.
+    bool showScrollbar = pcViewMode ? false : shouldScrollbarShow();
+    bool canScroll = pcViewMode ? false : (contentHeight > scroll->getContentHeight());
     float usableWidth = showScrollbar ? getContentWidth() - scrollbar->getScaledContentWidth() + 2.5f : getContentWidth();
 
     for (auto& node : modules)
@@ -181,13 +183,16 @@ void CategoryNode::updateUILayout()
 
         if (pcViewMode)
         {
-            // One compact module row per line, matching the narrow desktop columns.
-            const float fit = std::min(pcRowHeight / 28.0f, (usableWidth - 4.0f) / 165.0f);
+            // Одна компактная строка на модуль, выровнена по левому краю колонки.
+            const float fit = std::min(
+                pcRowHeight / 28.0f,
+                (usableWidth - pcPadding * 2.0f) / 165.0f
+            );
 
             n->setScale(std::max(fit, 0.1f));
-            n->setAnchorPoint(ccp(0.5f, 0.5f));
+            n->setAnchorPoint(ccp(0.0f, 0.5f));
             n->setPosition(ccp(
-                usableWidth / 2.0f,
+                pcPadding,
                 contentHeight - (static_cast<float>(i) + 0.5f) * nodeHeight - scroll_padding
             ));
         }
