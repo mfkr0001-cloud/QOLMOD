@@ -3,9 +3,12 @@
 #include "../Utils/RealtimeAction.hpp"
 
 using namespace qolmod;
-        
+
 void SubCategoryNode::updateUI()
 {
+    if (!selectSubMenu || selectSubMenu->getChildrenCount() == 0)
+        return;
+
     float width = std::min<float>((getContentWidth() - (selectSubMenu->getChildrenCount() + 1) * 2.5f) / selectSubMenu->getChildrenCount(), 100);
     auto size = ccp(width, 20);
 
@@ -30,6 +33,19 @@ void SubCategoryNode::updateUI()
     }
 
     selectSubMenu->updateLayout();
+}
+
+void SubCategoryNode::setPCViewLayout(const std::string& title, float width, float height, bool showHeader)
+{
+    CategoryNode::setPCViewLayout(title, width, height, showHeader);
+
+    if (selectSubMenu)
+    {
+        selectSubMenu->setContentSize(ccp(width, 25.0f));
+        selectSubMenu->setPosition(ccp(width / 2.0f, height - (showHeader ? pcHeaderHeight : 0.0f)));
+        if (selectSubMenu->getChildrenCount() > 0)
+            updateUI();
+    }
 }
 
 bool SubCategoryNode::init()
@@ -83,7 +99,7 @@ void SubCategoryNode::addSubCategory(std::string name)
 
     sprNormal->setAnchorPoint(ccp(0.5f, 0.5f));
     sprHeld->setAnchorPoint(ccp(0.5f, 0.5f));
-    
+
     sprHeld->setPosition(btn->getContentSize() / 2);
 
     selectSubMenu->addChild(btn);
@@ -97,7 +113,15 @@ void SubCategoryNode::addSubCategory(std::string name)
     auto node = CategoryNode::getNode(fmt::format("{}/{}", getID(), name));
     node->bg->setVisible(false);
     node->setAnchorPoint(ccp(0, 0));
-    node->setContentHeight(getContentHeight() - 25);
+    if (pcViewMode)
+    {
+        const float childHeight = getContentHeight() - pcHeaderHeight - 25.0f;
+        node->setPCViewLayout("", getContentWidth(), childHeight, false);
+    }
+    else
+        node->setContentHeight(getContentHeight() - 25.0f);
+    node->setAnchorPoint(ccp(0, 0));
+    node->setPosition(CCPointZero);
     categoryNodes.emplace(name, node);
 
     this->addChild(node);
