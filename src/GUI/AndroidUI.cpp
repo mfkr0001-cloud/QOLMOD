@@ -53,7 +53,21 @@ bool AndroidUI::setup()
     populateModules();
     populateTabs();
 
-    m_mainLayer->addChildAtPosition(catMenu, Anchor::Left, ccp(12.5f, 0));
+    if (pcView)
+    {
+        buildPCViewLayout();
+        catMenu->setVisible(false);
+        m_mainLayer->addChild(pcCategoryScroll);
+        pcCategoryScroll->setPosition(ccp(m_mainLayer->getContentWidth() / 2.0f, m_mainLayer->getContentHeight() / 2.0f - 4.0f));
+        // Keep the menu alive because its category buttons are still used for feature visibility checks.
+        m_mainLayer->addChild(catMenu);
+    }
+    else
+    {
+        m_mainLayer->addChildAtPosition(catMenu, Anchor::Left, ccp(12.5f, 0));
+        m_mainLayer->addChild(categoryMenu);
+    }
+
     m_mainLayer->addChild(bg, -1);
     m_mainLayer->setZOrder(80085);
     this->addChildAtPosition(backMenu, Anchor::TopLeft, ccp(24, -23));
@@ -61,22 +75,36 @@ bool AndroidUI::setup()
     return true;
 }
 
-void AndroidUI::applyCategoryLayout(CategoryNode* node)
+void AndroidUI::applyCategoryLayout(CategoryNode* node, const std::string& title)
 {
-    if (!node || !pcView || !categoryMenu)
+    if (!node || !pcView)
         return;
 
-    // Keep the mobile dimensions untouched. In PC View, use the space gained
-    // from the wider popup for a wider module grid and a taller scroll area.
-    const float width = std::max(340.0f, categoryMenu->getContentWidth() - 175.0f);
-    const float height = std::max(220.0f, categoryMenu->getContentHeight() - 30.0f);
-    node->setContentSize(ccp(width, height));
+    const std::string displayTitle = title.empty() ? node->getID() : title;
+    const float width = 180.0f;
+    const float height = std::max(180.0f, m_size.height - 55.0f);
+    node->setPCViewLayout(displayTitle, width, height, true);
 }
 
 void AndroidUI::populateModules()
 {
-    categoryMenu = CCNode::create();
-    categoryMenu->setContentSize(pcView ? ccp(m_size.width - 20.0f, m_size.height - 20.0f) : ccp(475.0f, 280.0f));
+    if (pcView)
+    {
+        pcCategoryScroll = qolmod::ScrollLayer::create(ccp(
+            std::max(240.0f, m_size.width - 30.0f),
+            std::max(180.0f, m_size.height - 55.0f)
+        ), true, false);
+        pcCategoryScroll->setID("pc-category-horizontal-scroll");
+        pcCategoryScroll->setAnchorPoint(ccp(0.5f, 0.5f));
+        categoryMenu = pcCategoryScroll->m_contentLayer;
+        categoryMenu->setContentSize(ccp(std::max(240.0f, m_size.width - 30.0f), std::max(180.0f, m_size.height - 55.0f)));
+    }
+    else
+    {
+        categoryMenu = CCNode::create();
+        categoryMenu->setContentSize(ccp(475.0f, 280.0f));
+    }
+
     categoryMenu->setID("category-menu");
 
     for (auto module : Module::moduleMap)
@@ -92,7 +120,9 @@ void AndroidUI::populateModules()
             {
                 auto cat = CategoryNode::getNode(cat2);
                 cat->setID(cat2);
-                applyCategoryLayout(cat);
+                auto title = LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(cat2)));
+                categoryTitles[cat2] = title;
+                applyCategoryLayout(cat, title);
                 categories.emplace(cat2, cat);
 
                 categoryMenu->addChildAtPosition(cat, Anchor::Right, ccp(-10, 0));
@@ -108,10 +138,13 @@ void AndroidUI::populateModules()
 
         if (!categories.contains(module->getCategory()))
         {
-            auto cat = CategoryNode::getNode(module->getCategory());
-            cat->setID(module->getCategory());
-            applyCategoryLayout(cat);
-            categories.emplace(module->getCategory(), cat);
+            auto categoryID = module->getCategory();
+            auto cat = CategoryNode::getNode(categoryID);
+            cat->setID(categoryID);
+            auto title = LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(categoryID)));
+            categoryTitles[categoryID] = title;
+            applyCategoryLayout(cat, title);
+            categories.emplace(categoryID, cat);
 
             categoryMenu->addChildAtPosition(cat, Anchor::Right, ccp(-10, 0));
         }
@@ -119,15 +152,19 @@ void AndroidUI::populateModules()
         categories[module->getCategory()]->addModule(module);
     }
 
-    m_mainLayer->addChild(categoryMenu);
+    if (!pcView)
+        m_mainLayer->addChild(categoryMenu);
 }
 
 void AndroidUI::populateTabs()
 {
-    auto bg = EasyBG::create();
-    bg->setContentSize(ccp(pcView ? 165.0f : 110.0f, m_size.height - 20.0f));
-    bg->setAnchorPoint(ccp(0, 0.5f));
-    m_mainLayer->addChildAtPosition(bg, Anchor::Left, ccp(10, 0));
+    if (!pcView)
+    {
+        auto tabBG = EasyBG::create();
+        tabBG->setContentSize(ccp(110.0f, m_size.height - 20.0f));
+        tabBG->setAnchorPoint(ccp(0, 0.5f));
+        m_mainLayer->addChildAtPosition(tabBG, Anchor::Left, ccp(10, 0));
+    }
 
     bool bottom = false;
 
@@ -139,30 +176,48 @@ void AndroidUI::populateTabs()
             continue;
         }
 
+        auto title = LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(category)));
+        categoryTitles[category] = title;
+
         if (!categories.contains(category))
         {
             auto cat = CategoryNode::getNode(category);
             cat->setID(category);
-            applyCategoryLayout(cat);
-
+            applyCategoryLayout(cat, title);
             categories.emplace(category, cat);
             categoryMenu->addChildAtPosition(cat, Anchor::Right, ccp(-10, 0));
         }
+        else
+        {
+            applyCategoryLayout(categories[category], title);
+        }
 
-        catMenu->addCategory(LocalisationManager::get()->getLocalisedString(fmt::format("categories/{}", utils::string::toLower(category))), fmt::format("{}{}.png", ""_spr, utils::string::toLower(category)), category, bottom ? CategoryType::Bottom : CategoryType::Standard);
+        if (pcView)
+            pcCategoryOrder.push_back(category);
+
+        catMenu->addCategory(title, fmt::format("{}{}.png", ""_spr, utils::string::toLower(category)), category, bottom ? CategoryType::Bottom : CategoryType::Standard);
     }
 
     for (qolmod::ext::CategoryData& cat : ExtensionManager::get()->getCategories())
     {
+        categoryTitles[cat.categoryID] = cat.displayName;
+
         if (!categories.contains(cat.categoryID))
         {
             auto cat2 = ExtensionCategory::create(&cat);
             cat2->setID(cat.categoryID);
-            applyCategoryLayout(cat2);
+            applyCategoryLayout(cat2, cat.displayName);
 
             categories.emplace(cat.categoryID, cat2);
             categoryMenu->addChildAtPosition(cat2, Anchor::Right, ccp(-10, 0));
         }
+        else
+        {
+            applyCategoryLayout(categories[cat.categoryID], cat.displayName);
+        }
+
+        if (pcView)
+            pcCategoryOrder.push_back(cat.categoryID);
 
         catMenu->addCategory(
             cat.displayName,
@@ -183,18 +238,77 @@ void AndroidUI::populateTabs()
     updateTabs();
 }
 
+void AndroidUI::buildPCViewLayout()
+{
+    if (!pcView || !pcCategoryScroll || !categoryMenu)
+        return;
+
+    // Add any module-defined categories that are not in the built-in order at the end.
+    for (const auto& entry : categories)
+    {
+        if (std::find(pcCategoryOrder.begin(), pcCategoryOrder.end(), entry.first) == pcCategoryOrder.end())
+            pcCategoryOrder.push_back(entry.first);
+    }
+
+    std::vector<CategoryNode*> panels;
+    panels.reserve(pcCategoryOrder.size());
+
+    for (const auto& id : pcCategoryOrder)
+    {
+        auto it = categories.find(id);
+        if (it != categories.end())
+            panels.push_back(it->second);
+    }
+
+    constexpr float panelWidth = 180.0f;
+    constexpr float panelGap = 4.0f;
+    const float panelHeight = std::max(180.0f, m_size.height - 55.0f);
+    const float viewportWidth = std::max(240.0f, m_size.width - 30.0f);
+    const float totalWidth = panels.empty() ? viewportWidth : panels.size() * panelWidth + (panels.size() - 1) * panelGap;
+
+    pcCategoryScroll->setContentSize(ccp(viewportWidth, panelHeight));
+    pcCategoryScroll->setTouchEnabled(true);
+    pcCategoryScroll->setMouseEnabled(true);
+
+    categoryMenu->setContentSize(ccp(totalWidth, panelHeight));
+    categoryMenu->setPosition(CCPointZero);
+
+    for (size_t i = 0; i < panels.size(); ++i)
+    {
+        auto node = panels[i];
+        const auto id = pcCategoryOrder[i];
+        auto titleIt = categoryTitles.find(id);
+        const std::string title = titleIt != categoryTitles.end() ? titleIt->second : id;
+
+        node->setPCViewLayout(title, panelWidth, panelHeight, true);
+        node->setAnchorPoint(ccp(0.0f, 0.5f));
+        node->setPosition(ccp(static_cast<float>(i) * (panelWidth + panelGap), panelHeight / 2.0f));
+        node->setVisible(true);
+    }
+
+    pcCategoryScroll->m_contentLayer->setPositionX(0.0f);
+}
+
 void AndroidUI::updateTabs()
 {
     for (auto category : categories)
-    {
-        category.second->setVisible(category.first == selectedCategory);
-    }
+        category.second->setVisible(pcView || category.first == selectedCategory);
 
     if (auto search = catMenu->getButton("Search"))
-        search->setVisible(SearchBox::get()->getRealEnabled());
+    {
+        const bool enabled = SearchBox::get()->getRealEnabled();
+        search->setVisible(enabled);
+        if (pcView && categories.contains("Search"))
+            categories["Search"]->setVisible(enabled);
+    }
 
     if (auto favourites = catMenu->getButton("Favourites"))
-        favourites->setVisible(FavouritesTab::get()->getRealEnabled());
+    {
+        const bool enabled = FavouritesTab::get()->getRealEnabled();
+        favourites->setVisible(enabled);
+        if (pcView && categories.contains("Favourites"))
+            categories["Favourites"]->setVisible(enabled);
+    }
 }
 
 AndroidUI* AndroidUI::create()
