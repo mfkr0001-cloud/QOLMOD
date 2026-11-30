@@ -1,5 +1,8 @@
 
 #include "AndroidUI.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include "AndroidBall.hpp"
 #include "../Client/ExtensionManager.hpp"
 #include "Modules/FavouritesTab.hpp"
@@ -21,6 +24,9 @@ using namespace qolmod;
 bool AndroidUI::setup()
 {
     instance = this;
+
+    pcBuiltWinSize = CCDirector::get()->getWinSize();
+    pcBuiltUIScale = calcPopupScale();
 
     bottomLeft = VersionInfoNode::create(VersionInfoType::GeodeAndGD);
     bottomLeft->setAnchorPoint(ccp(0, 0));
@@ -329,7 +335,7 @@ void AndroidUI::buildPCViewLayout()
     if (!pcView || !pcCategoryScroll || !categoryMenu)
         return;
 
-    // Добавляем категории, которых нет в основном списке.
+    // Категории, которых нет в основном списке порядка, добавляем в конец.
     for (const auto& entry : pcPanels)
     {
         if (std::find(
@@ -344,79 +350,29 @@ void AndroidUI::buildPCViewLayout()
 
     const float viewWidth = m_size.width;
     const float viewHeight = m_size.height;
+    const float availableWidth = std::max(1.0f, viewWidth - pcSideMargin * 2.0f);
 
-    const float availableHeight = std::max(
-        60.0f,
-        viewHeight - pcTopMargin - pcBottomReserve
-    );
-
-    const float availableWidth = std::max(
-        1.0f,
-        viewWidth - pcSideMargin * 2.0f
-    );
-
-    // Проверяем наличие категорий с собственным интерфейсом.
-    bool hasNativeCategory = false;
-
-    for (const auto& id : pcCategoryOrder)
-    {
-        auto it = pcPanels.find(id);
-
-        if (it == pcPanels.end())
-            continue;
-
-        bool visible = true;
-
-        if (id == "Search")
-            visible = SearchBox::get()->getRealEnabled();
-        else if (id == "Favourites")
-            visible = FavouritesTab::get()->getRealEnabled();
-
-        if (
-            visible &&
-            !it->second->getBody()->supportsCompactPCView()
-        )
-        {
-            hasNativeCategory = true;
-            break;
-        }
-    }
-
-    // Собственные категории требуют ширины 340.
-    // Обычные категории используют более узкие колонки.
-    const float minimumColumnWidth = hasNativeCategory
-        ? 340.0f
-        : pcColumnWidth;
-
-    const float columnGap = pcGap;
-    const int maxColumns = 6;
-
+    // Число колонок зависит только от ширины экрана. Категории с собственным
+    // интерфейсом занимают несколько колонок, а не расширяют все остальные.
     const int columnCount = std::clamp(
-        static_cast<int>(
-            (availableWidth + columnGap) /
-            (minimumColumnWidth + columnGap)
-        ),
+        static_cast<int>((availableWidth + pcGap) / (pcMinColumnWidth + pcGap)),
         1,
-        maxColumns
+        pcMaxColumns
     );
 
     const float columnWidth = std::max(
-        minimumColumnWidth,
-        (
-            availableWidth -
-            (columnCount - 1) * columnGap
-        ) / columnCount
+        1.0f,
+        (availableWidth - (columnCount - 1) * pcGap) / columnCount
     );
 
-    struct PanelPlacement
+    struct Item
     {
         PCViewPanel* panel;
-        int column;
-        float columnOffset;
+        bool compact;
     };
 
-    std::vector<PanelPlacement> placements;
-    std::vector<float> columnHeights(columnCount, 0.0f);
+    std::vector<Item> compactItems;
+    std::vector<Item> nativeItems;
 
     for (const auto& id : pcCategoryOrder)
     {
@@ -425,9 +381,6 @@ void AndroidUI::buildPCViewLayout()
         if (it == pcPanels.end())
             continue;
 
-        auto panel = it->second;
-        auto body = panel->getBody();
-
         bool visible = true;
 
         if (id == "Search")
@@ -435,78 +388,136 @@ void AndroidUI::buildPCViewLayout()
         else if (id == "Favourites")
             visible = FavouritesTab::get()->getRealEnabled();
 
-        panel->setVisible(visible);
+        it->second->setVisible(visible);
 
         if (!visible)
             continue;
 
-        const bool compact = body->supportsCompactPCView();
+        const bool compact = it->second->getBody()->supportsCompactPCView();
 
-        const float bodyHeight = compact
-            ? body->getPCBodyHeight(
-                availableHeight - PCViewPanel::headerHeight
-            )
-            : body->getNativeSize().height;
-
-        panel->setPanelSize(columnWidth, bodyHeight);
-
-        // Распределяем категории по колонкам.
-        const int column =
-            static_cast<int>(placements.size()) % columnCount;
-
-        const float offset = columnHeights[column];
-        const float panelHeight = panel->getPanelHeight();
-
-        placements.push_back({
-            panel,
-            column,
-            offset
-        });
-
-        columnHeights[column] += panelHeight + pcGap;
+        (compact ? compactItems : nativeItems).push_back({ it->second, compact });
     }
 
-    // Определяем общую высоту содержимого.
-    float contentHeight = viewHeight;
+    struct Placement
+    {
+        PCViewPanel* panel;
+        int column;
+        float offset;
+        float scale;
+    };
+
+    std::vector<Placement> placements;
+    std::vector<float> columnHeights(columnCount, 0.0f);
+
+    // Обычные панели идут первыми (каждая в самую короткую колонку),
+    // затем панели с собственным интерфейсом.
+    std::vector<Item> ordered = compactItems;
+    ordered.insert(ordered.end(), nativeItems.begin(), nativeItems.end());
+
+    for (const auto& item : ordered)
+    {
+        auto panel = item.panel;
+        auto body = panel->getBody();
+
+        int span = 1;
+        float scale = 1.0f;
+        float panelWidth = columnWidth;
+        float bodyHeight = 0.0f;
+
+        if (item.compact)
+        {
+            bodyHeight = body->getPCBodyHeight();
+        }
+        else
+        {
+            const CCSize native = body->getNativeSize();
+
+            // Допускаем небольшое уменьшение (до 85%), чтобы панель не занимала лишнюю колонку.
+            span = std::clamp(
+                static_cast<int>(std::ceil((native.width * pcNativeMinScale + pcGap) / (columnWidth + pcGap))),
+                1,
+                columnCount
+            );
+
+            const float spanWidth = span * columnWidth + (span - 1) * pcGap;
+
+            // Если даже все колонки уже, чем родной размер, панель уменьшается целиком.
+            scale = std::min(1.0f, spanWidth / std::max(native.width, 1.0f));
+            panelWidth = spanWidth / scale;
+            bodyHeight = native.height;
+        }
+
+        panel->setPanelSize(panelWidth, bodyHeight);
+        panel->setScale(scale);
+
+        const float panelHeight = panel->getPanelHeight() * scale;
+
+        // Ищем место с минимальной высотой среди span соседних колонок.
+        int bestColumn = 0;
+        float bestOffset = std::numeric_limits<float>::max();
+
+        for (int c = 0; c + span <= columnCount; c++)
+        {
+            float offset = 0.0f;
+
+            for (int k = 0; k < span; k++)
+                offset = std::max(offset, columnHeights[c + k]);
+
+            if (offset < bestOffset - 0.01f)
+            {
+                bestOffset = offset;
+                bestColumn = c;
+            }
+        }
+
+        for (int k = 0; k < span; k++)
+            columnHeights[bestColumn + k] = bestOffset + panelHeight + pcGap;
+
+        placements.push_back({ panel, bestColumn, bestOffset, scale });
+    }
+
+    float usedHeight = 0.0f;
 
     for (float used : columnHeights)
-    {
-        contentHeight = std::max(
-            contentHeight,
-            used + pcTopMargin + pcBottomReserve
-        );
-    }
+        usedHeight = std::max(usedHeight, used);
 
-    // Расставляем панели.
+    const float contentHeight = std::max(
+        viewHeight,
+        usedHeight + pcTopMargin + pcBottomReserve
+    );
+
     for (const auto& placement : placements)
     {
-        const float x =
-            pcSideMargin +
-            placement.column * (columnWidth + columnGap);
-
-        const float y =
-            contentHeight -
-            pcTopMargin -
-            placement.columnOffset;
-
-        placement.panel->setPosition(ccp(x, y));
+        placement.panel->setPosition(ccp(
+            pcSideMargin + placement.column * (columnWidth + pcGap),
+            contentHeight - pcTopMargin - placement.offset
+        ));
     }
 
-    // Только вертикальная прокрутка.
-    pcCategoryScroll->setContentSize(
-        ccp(viewWidth, viewHeight)
-    );
+    // Сохраняем положение прокрутки (расстояние от верха) при пересчёте,
+    // например после сворачивания панели.
+    const float oldViewHeight = pcCategoryScroll->getContentHeight();
+    const float oldTopOffset = pcLayoutBuilt
+        ? categoryMenu->getPositionY() - (oldViewHeight - categoryMenu->getContentHeight())
+        : 0.0f;
 
-    categoryMenu->setContentSize(
-        ccp(viewWidth, contentHeight)
-    );
+    pcCategoryScroll->setContentSize(ccp(viewWidth, viewHeight));
+    categoryMenu->setContentSize(ccp(viewWidth, contentHeight));
 
-    const bool canScroll =
-        contentHeight > viewHeight + 1.0f;
+    const bool canScroll = contentHeight > viewHeight + 1.0f;
 
     pcCategoryScroll->setTouchEnabled(canScroll);
     pcCategoryScroll->setMouseEnabled(canScroll);
     pcCategoryScroll->moveToTop();
+
+    if (pcLayoutBuilt && canScroll)
+    {
+        const float topY = viewHeight - contentHeight;
+
+        categoryMenu->setPositionY(std::clamp(topY + oldTopOffset, topY, 0.0f));
+    }
+
+    pcLayoutBuilt = true;
 }
 
 void AndroidUI::updateTabs()
@@ -634,6 +645,34 @@ void AndroidUI::keyDown(
 
 void AndroidUI::visit()
 {
+    // PC View: при смене размера окна или масштаба интерфейса пересоздаём меню,
+    // чтобы колонки пересчитались под новый размер.
+    if (pcView && !pcRelayoutQueued)
+    {
+        const CCSize win = CCDirector::get()->getWinSize();
+        const float uiScale = calcPopupScale();
+
+        if (
+            std::abs(win.width - pcBuiltWinSize.width) > 0.5f ||
+            std::abs(win.height - pcBuiltWinSize.height) > 0.5f ||
+            std::abs(uiScale - pcBuiltUIScale) > 0.001f
+        )
+        {
+            pcRelayoutQueued = true;
+
+            Loader::get()->queueInMainThread([]
+            {
+                if (!AndroidUI::get())
+                    return;
+
+                AndroidUI::get()->close();
+
+                if (auto ui = AndroidUI::addToScene())
+                    ui->playAnimation(qolmod::MenuAnimation::None);
+            });
+        }
+    }
+
     FloatingUIManager::get()->visit();
     AndroidBall::get()->visit();
     GestureManager::get()->visit();
